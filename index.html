@@ -1419,7 +1419,7 @@ function jsonp(url,ms){return new Promise((res,rej)=>{const cb='__bt_'+Date.now(
 /* Đọc tab lúc mở trang: nhiều khối cùng cần một tab thì dùng chung 1 lần gọi (nhớ 10 giây). Các lần kiểm tra sau khi ghi vẫn gọi jsonp trực tiếp để lấy dữ liệu mới. */
 function bootRead(ep,tab,ms){const C=bootRead.c||(bootRead.c={}),k=tab,e=C[k];if(e&&Date.now()-e.t<10000)return e.p;const p=jsonp(ep+'?action=read&tab='+encodeURIComponent(tab),ms||9000);C[k]={t:Date.now(),p};p.catch(()=>{if(C[k]&&C[k].p===p)delete C[k]});return p}
 const nkey=x=>String(x||'').toLocaleLowerCase('vi').replace(/[^\p{L}\p{N}]+/gu,'');
-let liveStale=false,liveUnits=[],viewKey=null,msnap={};try{msnap=JSON.parse(localStorage.getItem('bt_msnap')||'{}')||{}}catch(_){}
+let liveStale=false,liveUnits=[],viewKey=null,msnap={};try{if(localStorage.getItem('bt_msv')!=='2'){localStorage.removeItem('bt_msnap');localStorage.setItem('bt_msv','2')}msnap=JSON.parse(localStorage.getItem('bt_msnap')||'{}')||{}}catch(_){}
 const curKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
 const viewingPast=()=>!!(viewKey&&viewKey!==curKey()&&msnap[viewKey]);
 var kidsMap=new Map(),openKids=new Set();
@@ -1457,7 +1457,11 @@ function matchUnits(headers,rows){
   const ni=H.findIndex(h=>h===KEYS.name);if(ni<0)return null;
   const map=new Map();R.forEach(row=>{const o={};H.forEach((h,i)=>o[String(h).trim()]=row[i]==null?'':String(row[i]));const k=nkey(o[KEYS.name]);if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(o)}});
   if(!INITIAL_UNITS.length){const all=[];map.forEach(L=>L.forEach(o=>{if(/^\d+$/.test(String(o[KEYS.stt]).trim()))all.push(o)}));all.sort((a,b)=>Number(a[KEYS.stt])-Number(b[KEYS.stt]));return all.length?{next:all,hit:all.length}:null}
-  let hit=0;const next=INITIAL_UNITS.map(u=>{const L=map.get(nkey(u[KEYS.name]));const o=L&&(L.find(x=>String(x[KEYS.stt]).trim()===String(u[KEYS.stt]).trim())||L[0]);if(o){hit++;return o}return u});
+  let hit=0;const known=new Set(INITIAL_UNITS.map(u=>nkey(u[KEYS.name]))),next=[];
+  INITIAL_UNITS.forEach(u=>{const L=map.get(nkey(u[KEYS.name]));const o=L&&(L.find(x=>v(x,'members')>0&&String(x[KEYS.stt]).trim()===String(u[KEYS.stt]).trim())||L.find(x=>v(x,'members')>0)||L[0]);if(o){hit++;if(v(o,'members')>0||v(o,'paidCount')>0||v(o,'paid')>0)next.push(o)}});
+  /* chi bộ mới tách/đổi tên chưa có trong danh sách gốc (vd Phòng Kinh tế → Kinh tế, Hạ tầng + Nông nghiệp và Môi trường): có đảng viên phải nộp hoặc đã nộp thì tính */
+  map.forEach((L,k)=>{if(known.has(k))return;const o=L.find(x=>/^\d+$/.test(String(x[KEYS.stt]).trim())&&String(x[KEYS.name]).indexOf('›')<0&&(v(x,'due')>0||v(x,'paidCount')>0));if(o)next.push(o)});
+  next.sort((x,y)=>Number(x[KEYS.stt])-Number(y[KEYS.stt]));
   return hit<Math.ceil(INITIAL_UNITS.length*.8)?null:{next,hit}}
 function applySheet(d){
   if(!d||!d.ok||!Array.isArray(d.headers)||!Array.isArray(d.rows))return 0;
